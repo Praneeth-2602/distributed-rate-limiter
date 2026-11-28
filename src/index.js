@@ -20,6 +20,7 @@ const ruleRoutes = require('./routes/rules');
 const checkRoutes = require('./routes/check');
 const analyticsRoutes = require('./routes/analytics');
 const metricsRoutes = require('./routes/metrics');
+const testRoutes = require('./routes/test');
 
 const app = express();
 app.use(express.json());
@@ -30,6 +31,7 @@ app.use('/api/v1/tenants', tenantRoutes);       // tenant profile
 app.use('/api/v1/rules', ruleRoutes);           // per-endpoint rule config
 app.use('/api/v1/check', checkRoutes);          // 🔥 hot path: is this request allowed?
 app.use('/api/v1/analytics', analyticsRoutes);  // daily usage stats
+app.use('/api/v1/test', testRoutes);            // 🧪 test utilities (load test)
 
 // ─── Observability ────────────────────────────────────────────────────────────
 app.use('/metrics', metricsRoutes);             // Prometheus scrape endpoint

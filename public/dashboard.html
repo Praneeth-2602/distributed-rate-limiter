@@ -47,7 +47,13 @@
     .demo-result { margin-top: 16px; padding: 12px; border-radius: 8px; font-family: 'Menlo', 'Monaco', monospace; font-size: 12px; line-height: 1.5; display: none; white-space: pre-wrap; word-break: break-all; }
     .demo-result.allowed { background: #e6f7e9; color: #2e7d32; border: 1px solid #2e7d32; }
     .demo-result.denied { background: #ffeaea; color: #c62828; border: 1px solid #c62828; }
-    .demo-hint { font-size: 12px; color: #6e6e73; margin-top: 8px; }
+    .load-test-btn { background: #ff3b30; }
+    .load-test-btn:hover { background: #d70018; }
+    .load-test-btn:disabled { background: #c7c7cc; cursor: not-allowed; }
+    .load-test-result { margin-top: 12px; padding: 12px; border-radius: 8px; font-family: 'Menlo', 'Monaco', monospace; font-size: 12px; line-height: 1.5; display: none; white-space: pre-wrap; word-break: break-all; }
+    .load-test-result.success { background: #e6f7e9; color: #2e7d32; border: 1px solid #2e7d32; }
+    .load-test-result.error { background: #ffeaea; color: #c62828; border: 1px solid #c62828; }
+    .load-test-hint { font-size: 11px; color: #8e8e93; margin-top: 6px; }
     .nav-links { margin-bottom: 16px; display: flex; gap: 16px; }
     .nav-links a { color: #007aff; text-decoration: none; font-size: 13px; }
     .nav-links a:hover { text-decoration: underline; }
@@ -93,7 +99,15 @@
         <button id="demoRunBtn">Run Check</button>
       </div>
       <div id="demoResult" class="demo-result"></div>
-      <p class="demo-hint">Watch the event appear in the table above in real time.</p>
+
+      <h4 class="load-test-title">Load Test</h4>
+      <div class="demo-form load-test-form">
+        <input type="number" id="demoLoadConnections" placeholder="Connections" value="500" min="1" max="5000">
+        <input type="number" id="demoLoadDuration" placeholder="Duration (s)" value="30" min="1" max="300">
+        <button id="demoLoadBtn" class="load-test-btn">Load Test</button>
+      </div>
+      <div id="demoLoadResult" class="load-test-result"></div>
+      <p class="load-test-hint">Runs autocannon against /api/v1/check with your API key. Free plan capped at 1000/day — use pro/enterprise plan for meaningful load tests.</p>
     </div>
 
     <div class="table-container">
@@ -259,6 +273,64 @@
     } finally {
       demoRunBtn.disabled = false;
       demoRunBtn.textContent = 'Run Check';
+    }
+  });
+
+  // ─── Load Test component ───
+  const demoLoadConnections = document.getElementById('demoLoadConnections');
+  const demoLoadDuration = document.getElementById('demoLoadDuration');
+  const demoLoadBtn = document.getElementById('demoLoadBtn');
+  const demoLoadResult = document.getElementById('demoLoadResult');
+
+  demoLoadBtn.addEventListener('click', async () => {
+    const apiKey = demoApiKey.value.trim();
+    const connections = parseInt(demoLoadConnections.value, 10) || 500;
+    const duration = parseInt(demoLoadDuration.value, 10) || 30;
+
+    if (!apiKey) {
+      demoLoadResult.textContent = 'Please enter an API key first.';
+      demoLoadResult.className = 'load-test-result error';
+      demoLoadResult.style.display = 'block';
+      return;
+    }
+
+    demoLoadBtn.disabled = true;
+    demoLoadBtn.textContent = 'Testing…';
+    demoLoadResult.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/v1/test/load', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ apiKey, connections, duration }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Load test failed');
+      }
+
+      const lines = [
+        `Requests/sec : ${data.requestsPerSec.toFixed(0)}`,
+        `Latency p50  : ${data.latencyP50} ms`,
+        `Latency p99  : ${data.latencyP99} ms`,
+        `Allowed      : ${data.allowed}`,
+        `Denied       : ${data.denied}`,
+        `Total        : ${data.total}`,
+        `Duration     : ${data.duration}s`,
+      ];
+      demoLoadResult.textContent = lines.join('\n');
+      demoLoadResult.className = 'load-test-result success';
+      demoLoadResult.style.display = 'block';
+    } catch (err) {
+      demoLoadResult.textContent = 'Error: ' + err.message;
+      demoLoadResult.className = 'load-test-result error';
+      demoLoadResult.style.display = 'block';
+    } finally {
+      demoLoadBtn.disabled = false;
+      demoLoadBtn.textContent = 'Load Test';
     }
   });
 </script>

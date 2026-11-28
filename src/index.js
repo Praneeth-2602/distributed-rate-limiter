@@ -33,14 +33,15 @@ app.use('/metrics', metricsRoutes);             // Prometheus scrape endpoint
 
 // ─── API Docs (Swagger UI) ────────────────────────────────────────────────────
 const openapiSpec = YAML.load(path.join(__dirname, '../docs/openapi.yaml'));
+
+// Serve raw spec for tooling (Postman import, code gen, etc.)
+app.get('/docs/spec', (req, res) => res.json(openapiSpec));
+
 app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec, {
   customSiteTitle: 'RateLimitr API Docs',
   customCss: '.swagger-ui .topbar { display: none }',
   swaggerOptions: { persistAuthorization: true },
 }));
-
-// Serve raw spec for tooling (Postman import, code gen, etc.)
-app.get('/docs/spec', (req, res) => res.json(openapiSpec));
 
 // ─── Health ───────────────────────────────────────────────────────────────────
 app.get('/health', (req, res) => res.json({ status: 'ok', ts: Date.now() }));
@@ -52,17 +53,21 @@ const PORT = process.env.PORT || 3000;
 async function bootstrap() {
   await connectRedis();
   await connectDB();
-  app.listen(PORT, () => {
-    logger.info(`RateLimitr running on port ${PORT}`);
-    logger.info(`API docs  → http://localhost:${PORT}/docs`);
-    logger.info(`Metrics   → http://localhost:${PORT}/metrics`);
-    logger.info(`Health    → http://localhost:${PORT}/health`);
-  });
 }
 
-bootstrap().catch((err) => {
-  logger.error('Failed to start server', { err });
-  process.exit(1);
-});
+// Only start the server when run directly, not when imported (e.g. by tests)
+if (require.main === module) {
+  bootstrap().then(() => {
+    app.listen(PORT, () => {
+      logger.info(`RateLimitr running on port ${PORT}`);
+      logger.info(`API docs  → http://localhost:${PORT}/docs`);
+      logger.info(`Metrics   → http://localhost:${PORT}/metrics`);
+      logger.info(`Health    → http://localhost:${PORT}/health`);
+    });
+  }).catch((err) => {
+    logger.error('Failed to start server', { err });
+    process.exit(1);
+  });
+}
 
 module.exports = app; // for tests

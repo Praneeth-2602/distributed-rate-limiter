@@ -35,6 +35,19 @@
     .timestamp { font-family: 'Menlo', 'Monaco', monospace; font-size: 11px; color: #8e8e93; }
     .empty-state { text-align: center; padding: 40px; color: #6e6e73; }
     .empty-state p { margin-bottom: 8px; }
+
+    /* ─── Demo component ─── */
+    .demo-card { background: #fff; border: 1px solid #d2d2d7; border-radius: 12px; padding: 20px; margin-bottom: 24px; }
+    .demo-card h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: #6e6e73; margin-bottom: 16px; font-weight: 600; }
+    .demo-form { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 12px; align-items: end; }
+    .demo-form input { padding: 10px 12px; border: 1px solid #d2d2d7; border-radius: 8px; font-size: 13px; }
+    .demo-form button { padding: 10px 20px; background: #007aff; color: #fff; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .demo-form button:hover { background: #0062cc; }
+    .demo-form button:disabled { background: #c7c7cc; cursor: not-allowed; }
+    .demo-result { margin-top: 16px; padding: 12px; border-radius: 8px; font-family: 'Menlo', 'Monaco', monospace; font-size: 12px; line-height: 1.5; display: none; white-space: pre-wrap; word-break: break-all; }
+    .demo-result.allowed { background: #e6f7e9; color: #2e7d32; border: 1px solid #2e7d32; }
+    .demo-result.denied { background: #ffeaea; color: #c62828; border: 1px solid #c62828; }
+    .demo-hint { font-size: 12px; color: #6e6e73; margin-top: 8px; }
     .nav-links { margin-bottom: 16px; display: flex; gap: 16px; }
     .nav-links a { color: #007aff; text-decoration: none; font-size: 13px; }
     .nav-links a:hover { text-decoration: underline; }
@@ -69,6 +82,18 @@
         <h3>Denied</h3>
         <div class="value denied" id="statDenied">0</div>
       </div>
+    </div>
+
+    <div class="demo-card">
+      <h3>Demo — Trigger a Rate-Limit Check</h3>
+      <div class="demo-form">
+        <input type="text" id="demoApiKey" placeholder="X-API-Key" value="">
+        <input type="text" id="demoIdentifier" placeholder="identifier" value="demo_user">
+        <input type="text" id="demoEndpoint" placeholder="endpoint" value="POST /api/demo">
+        <button id="demoRunBtn">Run Check</button>
+      </div>
+      <div id="demoResult" class="demo-result"></div>
+      <p class="demo-hint">Watch the event appear in the table above in real time.</p>
     </div>
 
     <div class="table-container">
@@ -189,6 +214,53 @@
     }
 
     connect();
-  </script>
+  }
+
+  // ─── Demo component ───
+  const demoApiKey = document.getElementById('demoApiKey');
+  const demoIdentifier = document.getElementById('demoIdentifier');
+  const demoEndpoint = document.getElementById('demoEndpoint');
+  const demoRunBtn = document.getElementById('demoRunBtn');
+  const demoResult = document.getElementById('demoResult');
+
+  demoRunBtn.addEventListener('click', async () => {
+    const apiKey = demoApiKey.value.trim();
+    const identifier = demoIdentifier.value.trim();
+    const endpoint = demoEndpoint.value.trim();
+
+    if (!apiKey || !identifier || !endpoint) {
+      demoResult.textContent = 'Please fill in all fields.';
+      demoResult.className = 'demo-result denied';
+      demoResult.style.display = 'block';
+      return;
+    }
+
+    demoRunBtn.disabled = true;
+    demoRunBtn.textContent = 'Checking…';
+    demoResult.style.display = 'none';
+
+    try {
+      const res = await fetch('/api/v1/check', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': apiKey,
+        },
+        body: JSON.stringify({ identifier, endpoint }),
+      });
+      const data = await res.json();
+
+      demoResult.textContent = JSON.stringify(data, null, 2);
+      demoResult.className = 'demo-result ' + (data.allowed ? 'allowed' : 'denied');
+      demoResult.style.display = 'block';
+    } catch (err) {
+      demoResult.textContent = 'Error: ' + err.message;
+      demoResult.className = 'demo-result denied';
+      demoResult.style.display = 'block';
+    } finally {
+      demoRunBtn.disabled = false;
+      demoRunBtn.textContent = 'Run Check';
+    }
+  });
 </body>
 </html>

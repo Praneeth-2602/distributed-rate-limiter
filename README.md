@@ -338,7 +338,9 @@ if (!result.allowed) return res.status(429).send();
 |---|---|---|
 | Rate state storage | Redis | In-memory, atomic Lua scripts, TTL-native |
 | Atomicity | Lua scripts | Prevents TOCTOU race conditions |
-| Failure mode | Fail open | Availability > strict limiting during outages |
+| Failure mode | Fail open (configurable) | Availability > strict limiting; `FAIL_MODE=closed` returns 503 when Redis is down |
+| Circuit breaker | 5 failures / 30s cooldown | Trips open after N consecutive Redis failures; half-open trial after cooldown |
+| Plan ceiling | Per-tier daily cap | free: 1,000/day, pro: 100,000/day, enterprise: 1,000,000/day; enforced independently of endpoint rules |
 | Rule caching | 60s Redis TTL | Avoids DB on hot path; ~60s rule propagation lag |
 | API key caching | 5min Redis TTL | Fast auth without DB hit per request |
 | Algorithm default | Sliding window | No boundary burst, good for most APIs |
@@ -347,10 +349,13 @@ if (!result.allowed) return res.status(429).send();
 
 ## 🗺️ Roadmap
 
-- **v1** *(current)*: Core algorithms, multi-tenant, rules CRUD, analytics, SDK
-- **v2**: WebSocket live dashboard, OpenAPI spec, rate limit by user tier
-- **v3**: Redis Cluster support, Prometheus metrics, Grafana dashboard
-- **v4**: gRPC check endpoint for lower latency, Python + Go SDKs
+- **v1** ✅: Core algorithms, multi-tenant, rules CRUD, analytics, SDK
+- **v2** ✅: OpenAPI spec, rate limit by user tier (plan ceiling)
+- **v2 (remaining)**: WebSocket live dashboard
+- **v3** ✅: Prometheus metrics, Grafana dashboard
+- **v3 (remaining)**: Redis Cluster support
+- **v4** ✅: Python + Go SDKs
+- **v4 (remaining)**: gRPC check endpoint
 
 ---
 

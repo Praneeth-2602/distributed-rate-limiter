@@ -350,10 +350,8 @@ if (!result.allowed) return res.status(429).send();
 ## 🗺️ Roadmap
 
 - **v1** ✅: Core algorithms, multi-tenant, rules CRUD, analytics, SDK
-- **v2** ✅: OpenAPI spec, rate limit by user tier (plan ceiling)
-- **v2 (remaining)**: WebSocket live dashboard
-- **v3** ✅: Prometheus metrics, Grafana dashboard
-- **v3 (remaining)**: Redis Cluster support
+- **v2** ✅: OpenAPI spec, rate limit by user tier (plan ceiling), WebSocket live dashboard
+- **v3** ✅: Prometheus metrics, Grafana dashboard, Redis Cluster support
 - **v4** ✅: Python + Go SDKs
 - **v4 (remaining)**: gRPC check endpoint
 

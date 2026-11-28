@@ -1,5 +1,10 @@
 const Tenant = require('../models/Tenant');
 const { getRedis } = require('../config/redis');
+const { redisCircuitBreaker } = require('../config/circuitBreaker');
+
+// FAIL_MODE=open (default): allow requests when Redis is down.
+// FAIL_MODE=closed: reject with 503 when Redis is down and circuit is open.
+const FAIL_MODE = process.env.FAIL_MODE || 'open';
 
 /**
  * Validates the X-API-Key header and attaches tenant to req.
@@ -12,23 +17,56 @@ async function authenticateApiKey(req, res, next) {
     return res.status(401).json({ error: 'Missing X-API-Key header' });
   }
 
-  const redis = getRedis();
   const cacheKey = `ratelimitr:tenant:apikey:${apiKey}`;
-  const cached = await redis.get(cacheKey);
 
-  if (cached) {
-    req.tenant = JSON.parse(cached);
+  if (!redisCircuitBreaker.canExecute()) {
+    if (FAIL_MODE === 'closed') {
+      return res.status(503).json({ error: 'Rate limiter temporarily unavailable' });
+    }
+    // Fall back to direct DB lookup when circuit is open but fail-open
+    const tenant = await Tenant.findOne({ where: { apiKey, isActive: true } });
+    if (!tenant) {
+      return res.status(401).json({ error: 'Invalid or inactive API key' });
+    }
+    req.tenant = tenant.toJSON();
     return next();
   }
 
-  const tenant = await Tenant.findOne({ where: { apiKey, isActive: true } });
-  if (!tenant) {
-    return res.status(401).json({ error: 'Invalid or inactive API key' });
-  }
+  try {
+    const redis = getRedis();
+    const cached = await redis.get(cacheKey);
 
-  await redis.set(cacheKey, JSON.stringify(tenant.toJSON()), 'EX', 300);
-  req.tenant = tenant.toJSON();
-  next();
+    if (cached) {
+      req.tenant = JSON.parse(cached);
+      return next();
+    }
+
+    const tenant = await Tenant.findOne({ where: { apiKey } });
+    if (!tenant) {
+      return res.status(401).json({ error: 'Invalid or inactive API key' });
+    }
+
+    await redis.set(cacheKey, JSON.stringify(tenant.toJSON()), 'EX', 300);
+    req.tenant = tenant.toJSON();
+    redisCircuitBreaker.recordSuccess();
+    next();
+  } catch (err) {
+    redisCircuitBreaker.recordFailure();
+    if (FAIL_MODE === 'closed') {
+      return res.status(503).json({ error: 'Rate limiter temporarily unavailable' });
+    }
+    // Fail open: try direct DB lookup as last resort
+    try {
+      const tenant = await Tenant.findOne({ where: { apiKey } });
+      if (!tenant) {
+        return res.status(401).json({ error: 'Invalid or inactive API key' });
+      }
+      req.tenant = tenant.toJSON();
+      next();
+    } catch (dbErr) {
+      return res.status(503).json({ error: 'Rate limiter temporarily unavailable' });
+    }
+  }
 }
 
 /**

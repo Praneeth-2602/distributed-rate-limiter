@@ -39,7 +39,7 @@ const SCENARIOS = {
     label: 'Stress Test (2000 concurrent, 60s)',
     connections: 2000,
     duration: 60,
-    pipelining: 4,       // pipeline 4 requests per connection
+    // pipelining removed — autocannon's setBody() is incompatible with pipelining > 1
   },
 };
 

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package ratelimitr;
+
+service RateLimitr {
+  // Check if a request is allowed under the tenant's rate limit rules.
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+message CheckRequest {
+  // The tenant's API key (from X-API-Key equivalent).
+  string api_key = 1;
+  // End-user key: IP address, userId, sessionId, etc.
+  string identifier = 2;
+  // The route being protected: "POST /api/checkout"
+  string endpoint = 3;
+}
+
+message CheckResponse {
+  // Whether the request is allowed.
+  bool allowed = 1;
+  // Remaining requests in the current window.
+  int32 remaining = 2;
+  // Milliseconds until the limit resets (0 when allowed).
+  int64 retry_after_ms = 3;
+  // Algorithm used: "fixed_window", "sliding_window", "token_bucket".
+  string algorithm = 4;
+  // Reason for the decision (e.g. "redis_fallback", "tenant_inactive").
+  string reason = 5;
+}

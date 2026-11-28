@@ -153,6 +153,8 @@ ratelimitr/
 │   ├── slidingWindow.test.js
 │   └── tokenBucket.test.js
 ├── docs/                            # (v2: OpenAPI spec goes here)
+├── proto/                           # gRPC service definitions
+│   └── ratelimitr.proto             # RateLimitr gRPC service
 ├── .env.example
 ├── docker-compose.yml               # Redis + PostgreSQL + API
 ├── Dockerfile
@@ -306,6 +308,34 @@ Authorization: Bearer <jwt>
 
 ---
 
+### gRPC Check (Hot Path)
+
+The service also exposes a gRPC endpoint on port `50051` (configurable via `GRPC_PORT`). See [`proto/ratelimitr.proto`](proto/ratelimitr.proto) for the full service definition.
+
+**Example (Node.js):**
+
+```js
+const grpc = require('@grpc/grpc-js');
+const protoLoader = require('@grpc/proto-loader');
+const packageDefinition = protoLoader.loadSync('./proto/ratelimitr.proto', {
+  keepCase: true, longs: String, enums: String, defaults: true, oneofs: true,
+});
+const proto = grpc.loadPackageDefinition(packageDefinition).ratelimitr;
+const client = new proto.RateLimitr('localhost:50051', grpc.credentials.createInsecure());
+
+client.Check({
+  api_key: 'rl_abc123...',
+  identifier: 'user-123',
+  endpoint: 'POST /api/checkout',
+}, (err, response) => {
+  if (err) throw err;
+  console.log(response);
+  // { allowed: true, remaining: 42, retry_after_ms: "0", algorithm: "sliding_window", reason: "" }
+});
+```
+
+---
+
 ### SDK Usage
 
 ```js
@@ -352,8 +382,7 @@ if (!result.allowed) return res.status(429).send();
 - **v1** ✅: Core algorithms, multi-tenant, rules CRUD, analytics, SDK
 - **v2** ✅: OpenAPI spec, rate limit by user tier (plan ceiling), WebSocket live dashboard
 - **v3** ✅: Prometheus metrics, Grafana dashboard, Redis Cluster support
-- **v4** ✅: Python + Go SDKs
-- **v4 (remaining)**: gRPC check endpoint
+- **v4** ✅: Python + Go SDKs, gRPC check endpoint
 
 ---
 

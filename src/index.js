@@ -9,6 +9,7 @@ const path = require('path');
 const { connectRedis } = require('./config/redis');
 const { connectDB } = require('./config/database');
 const { setupWebSocketServer } = require('./config/wsServer');
+const { startGrpcServer, stopGrpcServer } = require('./services/grpcServer');
 const logger = require('./utils/logger');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -74,6 +75,23 @@ if (require.main === module) {
       logger.info(`Health    → http://localhost:${PORT}/health`);
       logger.info(`Dashboard → http://localhost:${PORT}/dashboard`);
       logger.info(`WebSocket → ws://localhost:${PORT}/ws`);
+    });
+
+    // Start gRPC server on a separate port (HTTP/2 cannot share with HTTP/1.1)
+    startGrpcServer().catch((err) => {
+      logger.error('Failed to start gRPC server', { err });
+    });
+
+    // Graceful shutdown
+    process.on('SIGTERM', () => {
+      logger.info('SIGTERM received, shutting down');
+      stopGrpcServer();
+      server.close(() => process.exit(0));
+    });
+    process.on('SIGINT', () => {
+      logger.info('SIGINT received, shutting down');
+      stopGrpcServer();
+      server.close(() => process.exit(0));
     });
   }).catch((err) => {
     logger.error('Failed to start server', { err });

@@ -2,11 +2,13 @@ require('dotenv').config();
 require('express-async-errors');
 
 const express = require('express');
+const http = require('http');
 const swaggerUi = require('swagger-ui-express');
 const YAML = require('yamljs');
 const path = require('path');
 const { connectRedis } = require('./config/redis');
 const { connectDB } = require('./config/database');
+const { setupWebSocketServer } = require('./config/wsServer');
 const logger = require('./utils/logger');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -46,6 +48,11 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec, {
 // ─── Health ───────────────────────────────────────────────────────────────────
 app.get('/health', (req, res) => res.json({ status: 'ok', ts: Date.now() }));
 
+// ─── Live Dashboard ───────────────────────────────────────────────────────────
+app.get('/dashboard', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/dashboard.html'));
+});
+
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 3000;
@@ -58,11 +65,15 @@ async function bootstrap() {
 // Only start the server when run directly, not when imported (e.g. by tests)
 if (require.main === module) {
   bootstrap().then(() => {
-    app.listen(PORT, () => {
+    const server = http.createServer(app);
+    setupWebSocketServer(server);
+    server.listen(PORT, () => {
       logger.info(`RateLimitr running on port ${PORT}`);
       logger.info(`API docs  → http://localhost:${PORT}/docs`);
       logger.info(`Metrics   → http://localhost:${PORT}/metrics`);
       logger.info(`Health    → http://localhost:${PORT}/health`);
+      logger.info(`Dashboard → http://localhost:${PORT}/dashboard`);
+      logger.info(`WebSocket → ws://localhost:${PORT}/ws`);
     });
   }).catch((err) => {
     logger.error('Failed to start server', { err });

@@ -24,7 +24,8 @@
     "sequelize": "^6.35.1",
     "prom-client": "^15.1.0",
     "swagger-ui-express": "^5.0.0",
-    "yamljs": "^0.3.0"
+    "yamljs": "^0.3.0",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "nodemon": "^3.0.2",

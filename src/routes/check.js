@@ -7,6 +7,7 @@ const {
   checkDurationMs,
   deniedByTenant,
 } = require('../config/metrics');
+const { emitCheckEvent } = require('../services/checkEvents');
 
 const router = express.Router();
 
@@ -56,6 +57,27 @@ router.post('/', authenticateApiKey, enforcePlanCeiling, async (req, res) => {
       tenant_plan: req.tenant.plan,
       algorithm: result.algorithm || 'unknown',
     });
+  }
+
+  // Broadcast check event to WebSocket dashboard clients (fire-and-forget).
+  // EventEmitter.emit() is synchronous and returns a boolean, not a Promise.
+  try {
+    emitCheckEvent({
+      tenantId: req.tenant.id,
+      tenantPlan: req.tenant.plan,
+      identifier,
+      endpoint,
+      algorithm: result.algorithm,
+      limit: result.rule?.limit,
+      windowMs: result.rule?.windowMs,
+      allowed: result.allowed,
+      remaining: result.remaining ?? 0,
+      retryAfterMs: result.retryAfterMs ?? 0,
+      reason: result.reason,
+      timestamp: Date.now(),
+    });
+  } catch {
+    // Never block the hot path on dashboard events
   }
 
   // Standard rate limit headers (RFC 6585 + GitHub style)

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RateLimitr — Live Dashboard</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f7; color: #1d1d1f; padding: 24px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: 24px; font-weight: 600; margin-bottom: 8px; }
+    .subtitle { color: #6e6e73; margin-bottom: 24px; font-size: 14px; }
+    .stats { display: flex; gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: #fff; border: 1px solid #d2d2d7; border-radius: 12px; padding: 20px; flex: 1; min-width: 0; }
+    .stat-card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #6e6e73; margin-bottom: 8px; font-weight: 600; }
+    .stat-card .value { font-size: 32px; font-weight: 700; }
+    .stat-card .value.allowed { color: #34c759; }
+    .stat-card .value.denied { color: #ff3b30; }
+    .stat-card .value.total { color: #007aff; }
+    .table-container { background: #fff; border: 1px solid #d2d2d7; border-radius: 12px; overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: #f5f5f7; color: #6e6e73; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; padding: 12px 16px; text-align: left; }
+    td { padding: 12px 16px; border-bottom: 1px solid #d2d2d7; font-size: 13px; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover { background: #fafafa; }
+    .status-badge { display: inline-block; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; }
+    .status-allowed { background: #e6f7e9; color: #2e7d32; }
+    .status-denied { background: #ffeaea; color: #c62828; }
+    .algorithm { font-family: 'Menlo', 'Monaco', monospace; font-size: 11px; background: #f5f5f7; padding: 2px 6px; border-radius: 4px; }
+    .connection-indicator { display: flex; align-items: center; gap: 8px; padding: 8px 16px; background: #fff; border: 1px solid #d2d2d7; border-radius: 8px; margin-bottom: 16px; font-size: 13px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .dot.connected { background: #34c759; box-shadow: 0 0 0 2px rgba(52, 199, 89, 0.3); }
+    .dot.disconnected { background: #ff3b30; box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.3); }
+    .tenant-plan { text-transform: capitalize; font-size: 11px; font-weight: 600; color: #6e6e73; }
+    .timestamp { font-family: 'Menlo', 'Monaco', monospace; font-size: 11px; color: #8e8e93; }
+    .empty-state { text-align: center; padding: 40px; color: #6e6e73; }
+    .empty-state p { margin-bottom: 8px; }
+    .nav-links { margin-bottom: 16px; display: flex; gap: 16px; }
+    .nav-links a { color: #007aff; text-decoration: none; font-size: 13px; }
+    .nav-links a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="nav-links">
+      <a href="/docs">API Docs (Swagger UI)</a>
+      <a href="/metrics">Prometheus Metrics</a>
+      <a href="/health">Health Check</a>
+    </div>
+    <h1>RateLimitr — Live Dashboard</h1>
+    <div class="subtitle">Real-time stream of rate-limit check events</div>
+
+    <div class="connection-indicator">
+      <span>WebSocket:</span>
+      <div class="dot disconnected" id="wsDot"></div>
+      <span id="wsStatus">Connecting...</span>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <h3>Total Checks</h3>
+        <div class="value total" id="statTotal">0</div>
+      </div>
+      <div class="stat-card">
+        <h3>Allowed</h3>
+        <div class="value allowed" id="statAllowed">0</div>
+      </div>
+      <div class="stat-card">
+        <h3>Denied</h3>
+        <div class="value denied" id="statDenied">0</div>
+      </div>
+    </div>
+
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Tenant</th>
+            <th>Plan</th>
+            <th>Identifier</th>
+            <th>Endpoint</th>
+            <th>Algorithm</th>
+            <th>Status</th>
+            <th>Remaining</th>
+            <th>Retry After</th>
+            <th>Reason</th>
+          </tr>
+        </thead>
+        <tbody id="eventTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const MAX_ROWS = 100;
+    const wsDot = document.getElementById('wsDot');
+    const wsStatus = document.getElementById('wsStatus');
+    const statTotal = document.getElementById('statTotal');
+    const statAllowed = document.getElementById('statAllowed');
+    const statDenied = document.getElementById('statDenied');
+    const eventTableBody = document.getElementById('eventTableBody');
+
+    let total = 0;
+    let allowed = 0;
+    let denied = 0;
+
+    function updateStats() {
+      statTotal.textContent = total;
+      statAllowed.textContent = allowed;
+      statDenied.textContent = denied;
+    }
+
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString('en-US', { hour12: false });
+    }
+
+    function escapeHtml(text) {
+      if (text == null) return '';
+      const div = document.createElement('div');
+      div.textContent = String(text);
+      return div.innerHTML;
+    }
+
+    function addEvent(event) {
+      const row = document.createElement('tr');
+
+      const statusClass = event.allowed ? 'status-allowed' : 'status-denied';
+      const statusText = event.allowed ? 'ALLOWED' : 'DENIED';
+      const retryAfter = event.retryAfterMs > 0 ? Math.ceil(event.retryAfterMs / 1000) + 's' : '—';
+
+      row.innerHTML = `
+        <td class="timestamp">${escapeHtml(formatTime(event.timestamp))}</td>
+        <td>${escapeHtml(event.tenantId)}</td>
+        <td class="tenant-plan">${escapeHtml(event.tenantPlan)}</td>
+        <td>${escapeHtml(event.identifier)}</td>
+        <td class="algorithm">${escapeHtml(event.endpoint)}</td>
+        <td class="algorithm">${escapeHtml(event.algorithm)}</td>
+        <td><span class="status-badge ${statusClass}">${statusText}</span></td>
+        <td>${event.remaining}</td>
+        <td>${retryAfter}</td>
+        <td>${escapeHtml(event.reason || '—')}</td>
+      `;
+
+      eventTableBody.prepend(row);
+
+      while (eventTableBody.children.length > MAX_ROWS) {
+        eventTableBody.removeChild(eventTableBody.lastChild);
+      }
+    }
+
+    function connect() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws`;
+      const socket = new WebSocket(wsUrl);
+
+      wsDot.className = 'dot disconnected';
+      wsStatus.textContent = 'Connecting...';
+
+      socket.onopen = () => {
+        wsDot.className = 'dot connected';
+        wsStatus.textContent = 'Connected';
+      };
+
+      socket.onclose = () => {
+        wsDot.className = 'dot disconnected';
+        wsStatus.textContent = 'Disconnected — reconnecting...';
+        setTimeout(connect, 2000);
+      };
+
+      socket.onerror = () => {
+        wsDot.className = 'dot disconnected';
+        wsStatus.textContent = 'Connection error';
+      };
+
+      socket.onmessage = (msg) => {
+        try {
+          const event = JSON.parse(msg.data);
+          if (event.type === 'connected') return;
+          total++;
+          if (event.allowed) allowed++;
+          else denied++;
+          updateStats();
+          addEvent(event);
+        } catch (err) {
+          console.warn('Failed to parse WebSocket message', err);
+        }
+      };
+    }
+
+    connect();
+  </script>
+</body>
+</html>

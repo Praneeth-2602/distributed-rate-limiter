@@ -1,0 +1,125 @@
+{
+  "dashboard": {
+    "id": null,
+    "uid": "ratelimitr",
+    "title": "RateLimitr — Rate Limiter Observability",
+    "timezone": "browser",
+    "panels": [
+      {
+        "type": "stat",
+        "title": "Check Requests / sec",
+        "gridPos": { "x": 0, "y": 0, "w": 12, "h": 4 },
+        "targets": [
+          {
+            "expr": "sum(rate(ratelimitr_check_requests_total[1m]))",
+            "legendFormat": "total req/s"
+          },
+          {
+            "expr": "sum(rate(ratelimitr_check_requests_total{result=\"allowed\"}[1m]))",
+            "legendFormat": "allowed req/s"
+          },
+          {
+            "expr": "sum(rate(ratelimitr_check_requests_total{result=\"denied\"}[1m]))",
+            "legendFormat": "denied req/s"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "req/s",
+            "decimals": 1
+          }
+        }
+      },
+      {
+        "type": "stat",
+        "title": "p99 Latency (ms)",
+        "gridPos": { "x": 12, "y": 0, "w": 12, "h": 4 },
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.99, sum by (le, algorithm) (rate(ratelimitr_check_duration_ms_bucket[5m])))",
+            "legendFormat": "p99 {{algorithm}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ms",
+            "decimals": 2
+          }
+        }
+      },
+      {
+        "type": "stat",
+        "title": "Rule Cache Hit Ratio",
+        "gridPos": { "x": 0, "y": 4, "w": 12, "h": 4 },
+        "targets": [
+          {
+            "expr": "sum(rate(ratelimitr_rule_cache_ops_total{op=\"hit\"}[5m])) / sum(rate(ratelimitr_rule_cache_ops_total[5m]))",
+            "legendFormat": "hit ratio"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percentunit",
+            "decimals": 2,
+            "min": 0,
+            "max": 1
+          }
+        }
+      },
+      {
+        "type": "stat",
+        "title": "Denials by Tenant Plan",
+        "gridPos": { "x": 12, "y": 4, "w": 12, "h": 4 },
+        "targets": [
+          {
+            "expr": "sum by (tenant_plan) (rate(ratelimitr_denied_requests_total[5m]))",
+            "legendFormat": "{{tenant_plan}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "req/s",
+            "decimals": 1
+          }
+        }
+      },
+      {
+        "type": "timeseries",
+        "title": "Check Requests Over Time",
+        "gridPos": { "x": 0, "y": 8, "w": 24, "h": 8 },
+        "targets": [
+          {
+            "expr": "sum by (result, algorithm) (rate(ratelimitr_check_requests_total[1m]))",
+            "legendFormat": "{{result}} / {{algorithm}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "req/s",
+            "decimals": 1
+          }
+        }
+      },
+      {
+        "type": "timeseries",
+        "title": "Redis Lua Script Duration",
+        "gridPos": { "x": 0, "y": 16, "w": 24, "h": 8 },
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.95, sum by (le, algorithm) (rate(ratelimitr_redis_op_duration_ms_bucket[5m])))",
+            "legendFormat": "p95 {{algorithm}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "ms",
+            "decimals": 3
+          }
+        }
+      }
+    ],
+    "refresh": "5s",
+    "schemaVersion": 38,
+    "version": 1
+  }
+}

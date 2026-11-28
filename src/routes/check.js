@@ -1,6 +1,7 @@
 const express = require('express');
 const { checkRateLimit } = require('../services/rateLimiter');
 const { authenticateApiKey } = require('../middleware/auth');
+const { enforcePlanCeiling } = require('../middleware/planCeiling');
 const {
   checkRequestsTotal,
   checkDurationMs,
@@ -25,7 +26,7 @@ const router = express.Router();
  * Response 429 (denied):
  *   { allowed: false, retryAfterMs: 3200, limit: 100, algorithm: "sliding_window" }
  */
-router.post('/', authenticateApiKey, async (req, res) => {
+router.post('/', authenticateApiKey, enforcePlanCeiling, async (req, res) => {
   const { identifier, endpoint } = req.body;
 
   if (!identifier || !endpoint) {
@@ -62,6 +63,10 @@ router.post('/', authenticateApiKey, async (req, res) => {
     'X-RateLimit-Limit': result.rule?.limit,
     'X-RateLimit-Remaining': result.remaining ?? 0,
     'X-RateLimit-Algorithm': result.algorithm,
+    ...(req.planRemaining !== undefined && {
+      'X-RateLimit-Plan-Remaining': req.planRemaining,
+      'X-RateLimit-Plan-Ceiling': req.planCeiling,
+    }),
     ...(result.retryAfterMs && {
       'Retry-After': Math.ceil(result.retryAfterMs / 1000),
     }),

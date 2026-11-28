@@ -284,7 +284,7 @@ paths:
       tags: [Auth]
       summary: Exchange API key for JWT
       description: |
-        Returns a JWT for use with the management API (rules, analytics, tenant profile).  
+        Returns a JWT for use with the management API (rules, analytics, tenant profile).
         The JWT expires in 7 days by default.
       requestBody:
         required: true
@@ -314,6 +314,38 @@ paths:
                     type: string
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /auth/rotate-key:
+    post:
+      tags: [Auth]
+      summary: Rotate the tenant's API key
+      description: |
+        Generates a new API key for the authenticated tenant. The old key is revoked
+        immediately — its Redis cache entry is busted so subsequent checks with the
+        old key return 401.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: API key rotated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "API key rotated. Store the new key — the old key is revoked immediately."
+                  apiKey:
+                    type: string
+                    example: "rl_a1b2c3d4e5f6..."
+                  tenantId:
+                    type: string
+                    format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   # CHECK (HOT PATH) ───────────────────────────────────────────────────────────
 
@@ -362,12 +394,22 @@ paths:
               schema: { type: integer }
             X-RateLimit-Algorithm:
               schema: { type: string }
+            X-RateLimit-Plan-Remaining:
+              schema: { type: integer }
+              description: Requests remaining under the tenant's daily plan ceiling
+            X-RateLimit-Plan-Ceiling:
+              schema: { type: integer }
+              description: Daily request ceiling for the tenant's plan tier
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CheckResponse'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+          description: |
+            Rate limit exceeded — either per-endpoint rule or plan ceiling.
+            When plan ceiling is exceeded, the response body includes
+            `"error": "plan_ceiling_exceeded"`.
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -542,6 +584,68 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Tenant'
+
+    /tenants/me/deactivate:
+      patch:
+        tags: [Tenants]
+        summary: Deactivate the tenant
+        description: |
+          Sets `isActive = false` for the authenticated tenant. All subsequent
+          rate limit checks for this tenant return `allowed: false` with reason
+          `tenant_inactive`. The tenant's API key cache entry is busted immediately.
+        security:
+          - BearerAuth: []
+        responses:
+          '200':
+            description: Tenant deactivated
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    isActive:
+                      type: boolean
+                      example: false
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '404':
+            $ref: '#/components/responses/NotFound'
+
+    /tenants/me/reactivate:
+      patch:
+        tags: [Tenants]
+        summary: Reactivate the tenant
+        description: |
+          Sets `isActive = true` for the authenticated tenant, re-enabling rate
+          limit checks. The tenant's API key cache entry is busted so the key is
+          re-fetched from the database on the next request.
+        security:
+          - BearerAuth: []
+        responses:
+          '200':
+            description: Tenant reactivated
+            content:
+              application/json:
+                schema:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    isActive:
+                      type: boolean
+                      example: true
+          '401':
+            $ref: '#/components/responses/Unauthorized'
+          '404':
+            $ref: '#/components/responses/NotFound'
 
   # OBSERVABILITY ──────────────────────────────────────────────────────────────
 

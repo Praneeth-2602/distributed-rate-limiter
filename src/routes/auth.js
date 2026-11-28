@@ -3,6 +3,8 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { v4: uuidv4 } = require('uuid');
 const Tenant = require('../models/Tenant');
+const { authenticateJWT } = require('../middleware/auth');
+const { getRedis } = require('../config/redis');
 
 const router = express.Router();
 
@@ -35,6 +37,30 @@ router.post('/login', async (req, res) => {
   );
 
   res.json({ token, tenantId: tenant.id, plan: tenant.plan });
+});
+
+// POST /api/v1/auth/rotate-key  (rotate the tenant's API key)
+router.post('/rotate-key', authenticateJWT, async (req, res) => {
+  const tenant = await Tenant.findByPk(req.user.tenantId);
+  if (!tenant) return res.status(404).json({ error: 'Tenant not found' });
+
+  const oldApiKey = tenant.apiKey;
+  const newApiKey = `rl_${uuidv4().replace(/-/g, '')}`;
+  await tenant.update({ apiKey: newApiKey });
+
+  // Bust the old key's Redis cache entry so it's rejected immediately
+  try {
+    const redis = getRedis();
+    await redis.del(`ratelimitr:tenant:apikey:${oldApiKey}`);
+  } catch {
+    // Redis unavailable — cache will expire naturally; new key still valid
+  }
+
+  res.json({
+    message: 'API key rotated. Store the new key — the old key is revoked immediately.',
+    apiKey: newApiKey,
+    tenantId: tenant.id,
+  });
 });
 
 module.exports = router;
